@@ -1,0 +1,17 @@
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+*.tfvars
+!*.tfvars.example
+
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+
+node_modules/
+__pycache__/
+.vscode/
