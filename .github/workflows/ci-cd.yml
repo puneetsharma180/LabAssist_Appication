@@ -1,4 +1,4 @@
-name: LabAssist CI Pipeline
+name: LabAssist CI/CD Pipeline
 
 on:
   push:
@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 jobs:
   test-and-build:
@@ -19,10 +20,10 @@ jobs:
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 20
 
@@ -37,8 +38,6 @@ jobs:
           mkdir -p release/site
 
           cp -a site/. release/site/
-
-          BUILD_ID="${GITHUB_SHA}"
 
           node -e '
             const fs = require("fs");
@@ -63,7 +62,7 @@ jobs:
           BUILD_ID: ${{ github.sha }}
 
       - name: Upload Release Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: labassist-release-${{ github.sha }}
           path: |
@@ -71,3 +70,17 @@ jobs:
             labassist-release.zip.sha256
           if-no-files-found: error
           retention-days: 30
+
+      - name: Azure OIDC Login
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Verify Azure Login
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          echo "Azure authentication successful!"
+          az account show --output table
