@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   test-and-build:
-    name: Test and Build Website
+    name: Test, Build and Deploy Website
     runs-on: ubuntu-latest
 
     steps:
@@ -36,7 +36,6 @@ jobs:
           set -euo pipefail
 
           mkdir -p release/site
-
           cp -a site/. release/site/
 
           node -e '
@@ -56,8 +55,6 @@ jobs:
           echo "Release package created:"
           ls -lh labassist-release.zip labassist-release.zip.sha256
 
-          echo "SHA-256:"
-          cat labassist-release.zip.sha256
         env:
           BUILD_ID: ${{ github.sha }}
 
@@ -81,6 +78,152 @@ jobs:
 
       - name: Verify Azure Login
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: az account show --output table
+
+      - name: Upload Release to Azure Blob
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        shell: bash
         run: |
-          echo "Azure authentication successful!"
-          az account show --output table
+          set -euo pipefail
+
+          az storage blob upload \
+            --account-name labassist36storage \
+            --container-name labassist-releases \
+            --name "${GITHUB_SHA}/labassist-release.zip" \
+            --file labassist-release.zip \
+            --auth-mode login \
+            --overwrite true
+
+          az storage blob upload \
+            --account-name labassist36storage \
+            --container-name labassist-releases \
+            --name "${GITHUB_SHA}/labassist-release.zip.sha256" \
+            --file labassist-release.zip.sha256 \
+            --auth-mode login \
+            --overwrite true
+
+          echo "Release uploaded to Azure Blob Storage."
+
+      - name: Deploy Website to Azure VM
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          RELEASE_ID="${GITHUB_SHA}"
+
+          VM_SCRIPT=$(cat <<'VM_SCRIPT'
+          set -euo pipefail
+
+          RELEASE_ID="__RELEASE_ID__"
+          CLIENT_ID="8e6c435b-106b-41d8-aceb-5cbf88dfc310"
+          STORAGE_URL="https://labassist36storage.blob.core.windows.net/labassist-releases/${RELEASE_ID}"
+
+          ZIP_PATH="/tmp/labassist-release-${RELEASE_ID}.zip"
+          CHECKSUM_PATH="/tmp/labassist-release-${RELEASE_ID}.sha256"
+          STAGE_DIR="/var/www/.labassist-stage-${RELEASE_ID}"
+          BACKUP_DIR="/var/backups/labassist-html-${RELEASE_ID}-$(date -u +%Y%m%dT%H%M%SZ)"
+
+          echo "Getting VM Managed Identity token..."
+
+          TOKEN=$(curl -fsS \
+            -H "Metadata: true" \
+            "http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https%3A%2F%2Fstorage.azure.com%2F&client_id=${CLIENT_ID}" \
+            | python3 -c "import sys,json; print(json.load(sys.stdin)['access_token'])")
+
+          echo "Downloading release ZIP..."
+
+          curl -fsS \
+            -H "Authorization: Bearer ${TOKEN}" \
+            -H "x-ms-version: 2023-11-03" \
+            "${STORAGE_URL}/labassist-release.zip" \
+            -o "$ZIP_PATH"
+
+          curl -fsS \
+            -H "Authorization: Bearer ${TOKEN}" \
+            -H "x-ms-version: 2023-11-03" \
+            "${STORAGE_URL}/labassist-release.zip.sha256" \
+            -o "$CHECKSUM_PATH"
+
+          unset TOKEN
+
+          echo "Checking SHA-256..."
+
+          EXPECTED=$(awk 'NR==1 {print $1}' "$CHECKSUM_PATH")
+          ACTUAL=$(sha256sum "$ZIP_PATH" | awk '{print $1}')
+
+          if [ "$EXPECTED" != "$ACTUAL" ]; then
+            echo "Checksum verification failed!"
+            exit 1
+          fi
+
+          echo "Checksum verified."
+
+          echo "Extracting website..."
+
+          mkdir -p "$STAGE_DIR"
+
+          python3 - "$ZIP_PATH" "$STAGE_DIR" <<'PY'
+          import sys
+          import zipfile
+          from pathlib import Path
+
+          archive = Path(sys.argv[1])
+          destination = Path(sys.argv[2]).resolve()
+
+          with zipfile.ZipFile(archive) as z:
+              for item in z.infolist():
+                  target = (destination / item.filename).resolve()
+                  if target != destination and destination not in target.parents:
+                      raise ValueError("Unsafe ZIP path detected")
+              z.extractall(destination)
+
+          if not (destination / "index.html").is_file():
+              raise ValueError("index.html missing from release")
+          PY
+
+          echo "Creating website backup..."
+
+          if [ -e "$BACKUP_DIR" ]; then
+            echo "Backup directory already exists. Stopping."
+            exit 1
+          fi
+
+          mv /var/www/html "$BACKUP_DIR"
+
+          if ! mv "$STAGE_DIR" /var/www/html; then
+            mv "$BACKUP_DIR" /var/www/html
+            exit 1
+          fi
+
+          echo "Testing new website..."
+
+          if ! chown -R www-data:www-data /var/www/html || ! nginx -t || ! systemctl reload nginx || ! curl -fsS -o /dev/null http://127.0.0.1/; then
+            echo "Deployment failed. Restoring previous website..."
+            rm -rf /var/www/html
+
+            if ! mv "$BACKUP_DIR" /var/www/html; then
+              echo "CRITICAL: Previous website could not be restored."
+              exit 1
+            fi
+
+            chown -R www-data:www-data /var/www/html
+            nginx -t && systemctl reload nginx
+            exit 1
+          fi
+
+          echo "Website deployment successful!"
+          echo "Backup available at: $BACKUP_DIR"
+
+          rm -f "$ZIP_PATH" "$CHECKSUM_PATH"
+          VM_SCRIPT
+          )
+
+          VM_SCRIPT="${VM_SCRIPT//__RELEASE_ID__/$RELEASE_ID}"
+
+          az vm run-command invoke \
+            --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            --name "${{ vars.AZURE_VM_NAME }}" \
+            --command-id RunShellScript \
+            --scripts "$VM_SCRIPT" \
+            --output json
