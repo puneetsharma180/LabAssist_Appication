@@ -1,0 +1,73 @@
+name: LabAssist CI Pipeline
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    name: Test and Build Website
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Run Automated Tests
+        run: node --test tests/tickets.test.js
+
+      - name: Build Release Package
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p release/site
+
+          cp -a site/. release/site/
+
+          BUILD_ID="${GITHUB_SHA}"
+
+          node -e '
+            const fs = require("fs");
+            const file = "release/site/version.json";
+            const data = JSON.parse(fs.readFileSync(file, "utf8"));
+            data.build = process.env.BUILD_ID;
+            fs.writeFileSync(file, JSON.stringify(data, null, 2) + "\n");
+          '
+
+          cd release/site
+          zip -qr ../../labassist-release.zip .
+          cd ../..
+
+          sha256sum labassist-release.zip > labassist-release.zip.sha256
+
+          echo "Release package created:"
+          ls -lh labassist-release.zip labassist-release.zip.sha256
+
+          echo "SHA-256:"
+          cat labassist-release.zip.sha256
+        env:
+          BUILD_ID: ${{ github.sha }}
+
+      - name: Upload Release Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: labassist-release-${{ github.sha }}
+          path: |
+            labassist-release.zip
+            labassist-release.zip.sha256
+          if-no-files-found: error
+          retention-days: 30

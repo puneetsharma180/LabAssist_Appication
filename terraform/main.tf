@@ -38,7 +38,19 @@ resource "azurerm_network_security_group" "labassist" {
     source_address_prefix      = var.admin_cidr
     destination_address_prefix = "*"
   }
+  security_rule {
+    name                       = "AllowHTTP"
+    priority                   = 110
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_port_range          = "*"
+    destination_port_range     = "80"
+    source_address_prefix      = "*"
+    destination_address_prefix = "*"
+  }
 }
+
 
 # Associate NSG with Subnet
 resource "azurerm_subnet_network_security_group_association" "labassist" {
