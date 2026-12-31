@@ -113,7 +113,7 @@ jobs:
           RELEASE_ID="${GITHUB_SHA}"
 
           VM_SCRIPT=$(cat <<'VM_SCRIPT'
-          set -euo pipefail
+          set -eu
 
           RELEASE_ID="__RELEASE_ID__"
           CLIENT_ID="8e6c435b-106b-41d8-aceb-5cbf88dfc310"
