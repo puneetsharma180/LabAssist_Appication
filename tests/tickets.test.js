@@ -104,3 +104,7 @@ test("open high-priority count updates after resolve and reopen", () => {
   assert.equal(summarize(resolved).openHigh, 1);
   assert.equal(summarize(reopened).openHigh, 2);
 });
+
+test("DEMO: intentional CI failure", () => {
+  assert.equal(2 + 2, 5);
+});
