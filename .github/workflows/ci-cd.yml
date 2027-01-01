@@ -11,11 +11,10 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
-  test-and-build:
-    name: Test, Build and Deploy Website
+  ci-and-build:
+    name: CI Tests and Release Build
     runs-on: ubuntu-latest
 
     steps:
@@ -67,6 +66,23 @@ jobs:
             labassist-release.zip.sha256
           if-no-files-found: error
           retention-days: 30
+
+  deploy:
+    name: Protected Azure Deployment
+    needs: ci-and-build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Download Tested Release Artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: labassist-release-${{ github.sha }}
+          path: .
 
       - name: Azure OIDC Login
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

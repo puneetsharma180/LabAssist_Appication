@@ -58,11 +58,16 @@ function render() {
     el(name).textContent = summary[name];
   }
 
+  el("open-high").textContent = summary.openHigh;
+
   const items = filterTickets(
     tickets,
     el("category").value,
-    el("search").value
+    el("search").value,
+    el("priority").value
   );
+
+  el("visible").textContent = items.length;
 
   el("tickets").replaceChildren();
 
@@ -141,11 +146,13 @@ el("report").addEventListener("submit", e => {
 });
 
 el("category").addEventListener("change",render);
+el("priority").addEventListener("change",render);
 el("search").addEventListener("input",render);
 
 el("reset").addEventListener("click", () => {
   tickets = initialTickets();
   el("category").value = "";
+  el("priority").value = "";
   el("search").value = "";
   el("report").reset();
   el("message").textContent = "Demo reset.";
