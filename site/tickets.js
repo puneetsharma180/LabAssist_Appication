@@ -16,18 +16,24 @@ function initialTickets() {
 
 function summarize(tickets) {
   const open = tickets.filter(t => t.status === "Open").length;
+  const openHigh = tickets.filter(
+    t => t.status === "Open" && t.priority === "High"
+  ).length;
+
   return {
     total: tickets.length,
     open,
-    resolved: tickets.length - open
+    resolved: tickets.length - open,
+    openHigh
   };
 }
 
-function filterTickets(tickets, category, query) {
+function filterTickets(tickets, category, query, priority = "") {
   const q = query.trim().toLowerCase();
 
   return tickets.filter(t =>
     (!category || t.category === category) &&
+    (!priority || t.priority === priority) &&
     [t.title, t.location, t.id].some(v =>
       v.toLowerCase().includes(q)
     )

@@ -1,4 +1,4 @@
-# LabAssist — Equipment Fault Desk (v1.0.0)
+# LabAssist — Equipment Fault Desk (v2.0.0)
 
 Static HTML, CSS and JavaScript application with simulated tickets. No server-side database, npm install or Docker is required. Local storage is browser-specific and not a shared fault register. Node.js 20+ and Python 3 are recommended.
 
@@ -17,8 +17,43 @@ curl.exe -f http://localhost:8000/version.json
 ```
 On Linux/macOS use curl.
 
-## Expected baseline
-Reset demo if browser has previous data. 6 tickets, 4 open, 2 resolved, release 1.0.0. Category Network and search Wi-Fi yields L103. Clear both filters. Create a High priority Computers ticket "Mouse broken" at Lab B: L107 appears and totals become 7/5/2. Refresh: the ticket persists. Mark L107 resolved: 7/4/3; reopen: 7/5/2. Reset restores 6/4/2. Blank fields are rejected. Six tests pass. Health JSON is a static reachability marker, not a server-side health check.
+## V2 Features and Expected Results
+
+Release version: 2.0.0
+
+Dashboard metrics:
+- Total Tickets
+- Open Tickets
+- Resolved Tickets
+- Open High Priority
+- Visible Tickets
+
+Filters:
+- Category: All, Computers, Electrical, Network
+- Priority: All priorities, High, Medium, Low
+- Search by title, location or ticket ID
+- Category, priority and search filters work together.
+
+Initial demo values:
+- Total: 6
+- Open: 4
+- Resolved: 2
+- Open High Priority: 2
+- Visible Tickets: 6
+
+High priority filter shows 3 tickets.
+Network + High + Wi-Fi returns L103 and 1 visible ticket.
+
+Creating a High priority Computers ticket at Lab B creates L107:
+- After creation: 7 total, 5 open, 2 resolved, 3 open high.
+- After resolving: 7 total, 4 open, 3 resolved, 2 open high.
+- After reopening: 7 total, 5 open, 2 resolved, 3 open high.
+
+Refresh preserves browser-local data. Reset restores the original six tickets and clears filters.
+
+Ten automated tests pass, covering ticket creation, validation, filtering, priority calculations and status changes.
+
+Health JSON is a static reachability marker, not a server-side health check.
 
 ## GitHub Actions workflow inputs
-Only site/ contents are deployable; tests and README stay in the repo. Stage site/ and stamp version.json with release version and unique build/commit ID, archive with index.html at root, calculate SHA-256 and publish GitHub Actions artifact. Use the exact ZIP through deployment and rollback. Students build their Terraform AzureRM configuration with remote Azure Blob state, GitHub Actions workflow, setup, deployment and SRE scripts. No credentials are included. V2 change requirements are in the assignment document; not implemented in v1.
+Only site/ contents are deployable; tests and README stay in the repo. Stage site/ and stamp version.json with release version and unique build/commit ID, archive with index.html at root, calculate SHA-256 and publish GitHub Actions artifact. Use the exact ZIP through deployment and rollback. Students build their Terraform AzureRM configuration with remote Azure Blob state, GitHub Actions workflow, setup, deployment and SRE scripts. No credentials are included. V2 priority filtering, dashboard metrics and automated tests are implemented in release 2.0.0.
