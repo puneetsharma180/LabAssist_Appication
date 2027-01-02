@@ -8,6 +8,12 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      release_id:
+        description: 'Existing Azure Blob release build SHA (leave blank for current build)'
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -96,8 +102,26 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: az account show --output table
 
+      - name: Select Deployment Release
+        id: select-release
+        shell: bash
+        env:
+          REQUESTED_RELEASE_ID: ${{ inputs.release_id }}
+        run: |
+          set -euo pipefail
+
+          RELEASE_ID="${REQUESTED_RELEASE_ID:-$GITHUB_SHA}"
+
+          if [[ ! "$RELEASE_ID" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid release ID. Expected a 40-character hexadecimal SHA."
+            exit 1
+          fi
+
+          echo "release_id=$RELEASE_ID" >> "$GITHUB_OUTPUT"
+          echo "Selected release: $RELEASE_ID"
+
       - name: Upload Release to Azure Blob
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && inputs.release_id == ''
         shell: bash
         run: |
           set -euo pipefail
@@ -126,7 +150,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          RELEASE_ID="${GITHUB_SHA}"
+          RELEASE_ID="${{ steps.select-release.outputs.release_id }}"
 
           VM_SCRIPT=$(cat <<'VM_SCRIPT'
           set -eu
